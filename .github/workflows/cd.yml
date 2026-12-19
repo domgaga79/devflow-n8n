@@ -15,6 +15,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: devflow-cd-main
+  cancel-in-progress: true
+
 jobs:
   publish:
     name: Publish ${{ matrix.service }} Image
@@ -45,6 +49,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -68,6 +73,10 @@ jobs:
         with:
           context: ${{ matrix.context }}
           push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+            org.opencontainers.image.title=DevFlow ${{ matrix.service }}
 
           tags: |
             ghcr.io/domgaga79/${{ matrix.image }}:latest
@@ -75,3 +84,8 @@ jobs:
 
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Verify published image manifest
+        env:
+          IMAGE: ghcr.io/domgaga79/${{ matrix.image }}:sha-${{ steps.version.outputs.short_sha }}
+        run: docker buildx imagetools inspect "$IMAGE"
